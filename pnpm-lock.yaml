@@ -39,8 +39,8 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
       openai:
-        specifier: ^7.65.0
-        version: 7.65.0(zod@4.6.7)
+        specifier: ^7.69.0
+        version: 7.69.0(zod@4.6.7)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -961,8 +961,8 @@ packages:
     resolution: {integrity: sha512-kbpaSSGJTWdAY5KPVeMOKXSrPtr8C8C7wodJbcsd51jRnmD+GZu8Y0VoU6Dm5Z4vWr0Ig/1NKuWRKf7j5aaYSg==}
     engines: {node: '>=6'}
 
-  openai@7.65.0:
-    resolution: {integrity: sha512-n7tmWKiUptMIugQMGAEDsfeu8MsPLR4uHPFWRcUjy7Mn2w968TuAUMGOlvnh/AghLF1iz4zYop2RoxfHZFKaEw==}
+  openai@7.69.0:
+    resolution: {integrity: sha512-zFuA6A69+xt/V+y2GKjDjT8hIX4Rtlem+uWvVoQQnbaUwOpWqh8dVwzF+P15ca4uG7mo73jCiSMkWEx1c2lYsg==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       '@aws-sdk/credential-provider-node': '>=3.972.0 <4'
@@ -1848,7 +1848,7 @@ snapshots:
     dependencies:
       mimic-fn: 2.1.0
 
-  openai@7.65.0(zod@4.6.7):
+  openai@7.69.0(zod@4.6.7):
     optionalDependencies:
       zod: 4.6.7
 
