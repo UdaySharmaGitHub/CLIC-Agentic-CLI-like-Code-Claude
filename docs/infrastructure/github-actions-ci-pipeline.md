@@ -34,6 +34,7 @@ Detailed documentation for each individual GitHub Actions workflow:
 | Dependabot | [dependabot.md](GitHub%20Action%20Docs/dependabot.md) |
 | Dependabot auto-merge | [dependabot-auto-merge.md](GitHub%20Action%20Docs/dependabot-auto-merge.md) |
 | PR labeler | [pr-labeler.md](GitHub%20Action%20Docs/pr-labeler.md) |
+| Issue labeler | [issue-labeler.md](GitHub%20Action%20Docs/issue-labeler.md) |
 | Stale issue management | [stale.md](GitHub%20Action%20Docs/stale.md) |
 | Welcome bot | [welcome.md](GitHub%20Action%20Docs/welcome.md) |
 
@@ -59,6 +60,7 @@ All three gates run in parallel across Node.js 20, 22, and 26. Separately, Depen
 |---|---|
 | `.github/workflows/ci.yml` | Main CI pipeline — triggered on push/PR to `main` |
 | `.github/dependabot.yml` | Automated weekly dependency update PRs |
+| `.github/workflows/issue-labeler.yml` | Applies labels listed in a YAML block in the issue body (see [issue-labeler.md](GitHub%20Action%20Docs/issue-labeler.md)) |
 | `package.json` | Defines the `typecheck`, `build`, and `test` scripts the pipeline calls |
 | `pnpm-lock.yaml` | Lockfile consumed by `--frozen-lockfile`; Dependabot updates this |
 
