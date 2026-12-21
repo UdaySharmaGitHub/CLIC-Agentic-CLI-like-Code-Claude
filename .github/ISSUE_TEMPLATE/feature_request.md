@@ -45,7 +45,7 @@ Define what "done" looks like. Each item should be verifiable.
 
 The issue labeler workflow reads the YAML block below and applies the labels automatically.
 Edit the list to match this issue — add or remove entries as needed.
-Available: `enhancement`, `bug`, `documentation`, `good first issue`, `help wanted`, `question`, `infra`
+Available: `enhancement`, `bug`, `documentation`, `good first issue`, `help wanted`, `question`, `infrastructure`
 
 > Single label → keep one entry. Multiple labels → add more `- label-name` lines.
 

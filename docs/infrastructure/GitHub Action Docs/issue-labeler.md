@@ -55,7 +55,8 @@ The workflow:
 1. Reads `context.payload.issue.body` inside JavaScript (the body is never interpolated into a shell command)
 2. Finds the **first** fenced `yaml` / `yml` block
 3. Parses the `labels:` key (list form or inline-array form)
-4. Calls `github.rest.issues.addLabels` with the result
+4. Fetches the repository's existing labels and keeps only the requested names that already exist (case-insensitive)
+5. Calls `github.rest.issues.addLabels` with the matching labels
 
 ---
 
@@ -77,7 +78,7 @@ labels:
 
 ````markdown
 ```yaml
-labels: [enhancement, infra]
+labels: [enhancement, infrastructure]
 ```
 ````
 
@@ -117,11 +118,20 @@ sequenceDiagram
         alt No labels parsed
             Script-->>Runner: Log "no labels key found" and exit
         else Labels parsed
-            Script->>Issue: issues.addLabels(labels)
-            alt API call succeeds
-                Issue-->>Script: Labels attached
-            else API call fails
-                Script-->>Runner: Log warning (step still succeeds)
+            Script->>Issue: List the repository's existing labels
+            Script->>Script: Keep only requested labels that exist (case-insensitive)
+            alt Some requested labels do not exist
+                Script-->>Runner: Warning listing the ignored labels
+            end
+            alt No requested label exists
+                Script-->>Runner: Log "nothing to apply" and exit
+            else At least one exists
+                Script->>Issue: issues.addLabels(existing labels only)
+                alt API call succeeds
+                    Issue-->>Script: Labels attached
+                else API call fails
+                    Script-->>Runner: Log warning (step still succeeds)
+                end
             end
         end
     end
@@ -216,18 +226,39 @@ List form is tried first; inline form is the fallback. Empty entries are filtere
 
 This is a targeted regex parse, not a full YAML parser. It handles the two shapes above. Other valid YAML spellings of the same data (for example, a list indented in an unusual way or a multi-line flow sequence) may not be recognized.
 
-**4. Apply the labels**
+**4. Filter against the repository's labels and apply**
 
 ```js
+const existing = await github.paginate(github.rest.issues.listLabelsForRepo, {
+  owner: context.repo.owner,
+  repo: context.repo.repo,
+  per_page: 100,
+});
+const byLowerName = new Map(existing.map(l => [l.name.toLowerCase(), l.name]));
+
+const valid = new Set();
+const unknown = [];
+for (const name of labels) {
+  const match = byLowerName.get(name.toLowerCase());
+  if (match) valid.add(match);
+  else unknown.push(name);
+}
+
 await github.rest.issues.addLabels({
   owner: context.repo.owner,
   repo: context.repo.repo,
   issue_number: context.issue.number,
-  labels,
+  labels: [...valid],
 });
 ```
 
-The call is wrapped in `try/catch`. On failure, the script emits two `core.warning` annotations and the step still finishes successfully, so a bad label name never turns the run red.
+GitHub's add-labels call creates any label that does not exist yet (confirmed by testing this workflow), so a typo such as `enhancment` would silently create a new label. To prevent that, the script first lists every label in the repository and keeps only the requested names that already exist. Matching is case-insensitive, and the label's canonical spelling from the repo is what gets applied.
+
+- Names that do not exist are skipped, and one `core.warning` lists them: `Ignoring labels that do not exist in this repository: ...`
+- If none of the requested labels exist, the script logs `No requested label exists...` and exits without calling `addLabels`.
+- Labels that do exist are still applied even when other names in the same block are unknown.
+
+The label listing and the `addLabels` call share one `try/catch`. On an API error, the script emits `core.warning` and the step still finishes successfully, so an API failure never turns the run red.
 
 ---
 
@@ -246,7 +277,10 @@ flowchart TD
     F -->|"Yes"| H["Parse labels key"]
     H --> I{"Any labels parsed?"}
     I -->|"No"| J["Log skip message and exit"]
-    I -->|"Yes"| K["issues.addLabels"]
+    I -->|"Yes"| N["List repository labels, keep names that exist"]
+    N --> O{"Any requested label exists?"}
+    O -->|"No"| P["Warn about ignored names and exit"]
+    O -->|"Yes"| K["issues.addLabels (existing labels only)"]
     K -->|"Success"| L["Labels visible on issue"]
     K -->|"Error"| M["Warning annotation, step still passes"]
 ```
@@ -278,7 +312,8 @@ Labels applied this way behave like manually added labels.
 | Action | `actions/github-script@v7` | step `uses` |
 | Block matched | First ` ```yaml ` or ` ```yml ` fence, case-insensitive | script regex |
 | Supported `labels:` shapes | List form and inline `[a, b]` form | script regexes |
-| API call | `github.rest.issues.addLabels` | script |
+| API calls | `issues.listLabelsForRepo` (paginated), then `issues.addLabels` | script |
+| Unknown label names | Ignored with a warning; never created | script |
 
 ---
 
@@ -293,8 +328,8 @@ Logs a skip message and exits successfully. Other keys in the block are ignored.
 **Only the first YAML block is read**
 If an issue contains several YAML blocks, anything after the first is ignored. This is why `feature_request.md` contains exactly one YAML fence. Adding an example YAML block above the editable one in the template would make the example the block that gets read.
 
-**Label names should exist in the repository**
-The workflow does not create labels itself; it only submits the names it parsed. Keep the names in the template's "Available" list in sync with the repository's label list. If the API call errors for any reason, the script logs warnings and the run still passes, so check the step's annotations if a label does not show up.
+**Unknown labels are ignored, not created**
+GitHub's add-labels endpoint creates labels that do not exist (confirmed by testing this workflow). To keep typos and arbitrary names from polluting the repository's label list, the workflow lists the repo's labels first and applies only the names that already exist. Each ignored name is reported in a single `Ignoring labels that do not exist in this repository: ...` warning annotation on the step. Creating a new label is a deliberate maintainer action in the repo's label settings. Keep the names in the template's "Available" list in sync with the repository's label list. Matching is case-insensitive.
 
 **`edited` re-applies labels**
 Every body or title edit re-runs the workflow and calls `addLabels` again. The call is additive. A label a maintainer removed by hand will be re-added the next time the issue is edited while the YAML block still lists it. Remove the entry from the block as well to make the removal stick.
@@ -302,8 +337,8 @@ Every body or title edit re-runs the workflow and calls `addLabels` again. The c
 **Labels are never removed**
 The workflow only adds. Deleting an entry from the YAML block does not remove the label that was already applied.
 
-**Anyone who can open an issue can request labels**
-The block is written by the issue author, so a contributor can request any label name, including ones like `good first issue` or `help wanted`. Labels here are organizational, not a trust signal, so do not build automation that treats them as maintainer-approved.
+**Anyone who can open an issue can request existing labels**
+The block is written by the issue author, so a contributor can request any label that already exists in the repository, including ones like `good first issue` or `help wanted`. They cannot create new labels through this workflow. Labels here are organizational, not a trust signal, so do not build automation that treats them as maintainer-approved.
 
 **Injection safety**
 The issue body is read from `context.payload` inside JavaScript and is only ever used as data (regex input and an API argument). It is never interpolated into a `run:` shell step, which avoids the classic GitHub Actions script-injection pattern.
@@ -320,7 +355,7 @@ A newer edit cancels an in-flight run for the same issue. The newer run re-parse
 
 - It is **not** a triage or approval system. It applies whatever the author lists.
 - It does **not** remove labels, even if the YAML block changes.
-- It does **not** validate label names against an allow-list.
+- It does **not** create labels. Names that are not already in the repository are ignored with a warning.
 - It does **not** run on pull requests. Use [PR Labeler](pr-labeler.md) for that.
 - It does **not** parse arbitrary YAML. It recognizes the `labels:` list and inline-array shapes only.
 - It does **not** read other keys from the block (assignees, milestone, and so on).
@@ -346,7 +381,7 @@ The two are independent. A PR is never processed by Issue Labeler, and an issue 
 
 | Enhancement | When to add |
 |---|---|
-| Validate names against an allow-list and warn on unknown labels | If contributors start requesting arbitrary or misspelled labels |
+| Validate against a fixed allow-list (in addition to "label exists in repo") | If only a subset of existing labels should be requestable from issue bodies |
 | Use a real YAML parser (for example `js-yaml`) | If more `labels:` spellings or additional keys need to be supported |
 | Support `bug_report.md` with its own YAML block | If bug reports should also be labeled from the body |
 | Remove labels that are no longer in the block | If the block should be the single source of truth for an issue's labels |
