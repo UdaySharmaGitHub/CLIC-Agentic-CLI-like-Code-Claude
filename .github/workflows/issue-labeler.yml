@@ -1,0 +1,71 @@
+name: Issue Labeler
+
+on:
+  issues:
+    types: [opened, edited]
+
+concurrency:
+  group: issue-labeler-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Apply labels from YAML block
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = context.payload.issue.body ?? '';
+
+            // Find the first ```yaml...``` block in the issue body
+            const yamlBlock = body.match(/```ya?ml\s*\n([\s\S]*?)\n```/i)?.[1];
+            if (!yamlBlock) {
+              core.info('No YAML block found in issue body — skipping label application.');
+              return;
+            }
+
+            // Parse labels — supports list form and inline array form
+            //   List form:   labels:\n  - bug\n  - enhancement
+            //   Inline form: labels: [bug, enhancement]
+            let labels = [];
+
+            const listMatch = yamlBlock.match(/^labels:\s*\n((?:[ \t]*-[ \t]+\S.*\n?)*)/mi);
+            const inlineMatch = yamlBlock.match(/^labels:\s*\[([^\]]*)\]/mi);
+
+            if (listMatch) {
+              labels = listMatch[1]
+                .split('\n')
+                .map(l => l.replace(/^\s*-\s*/, '').replace(/^['"]|['"]$/g, '').trim())
+                .filter(Boolean);
+            } else if (inlineMatch) {
+              labels = inlineMatch[1]
+                .split(',')
+                .map(l => l.replace(/^['"]|['"]$/g, '').trim())
+                .filter(Boolean);
+            }
+
+            if (labels.length === 0) {
+              core.info('YAML block present but no labels key found — skipping.');
+              return;
+            }
+
+            core.info(`Applying labels: ${labels.join(', ')}`);
+
+            try {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                labels,
+              });
+              core.info(`Applied ${labels.length} label(s) to issue #${context.issue.number}.`);
+            } catch (err) {
+              core.warning(`Could not apply labels: ${err.message}`);
+              core.warning('Make sure all label names exist in this repository before using them.');
+            }

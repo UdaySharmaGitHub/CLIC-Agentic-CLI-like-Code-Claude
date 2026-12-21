@@ -43,15 +43,16 @@ Define what "done" looks like. Each item should be verifiable.
 
 ## Labels
 
-Add any relevant labels for this issue. Common labels used in this project:
+The issue labeler workflow reads the YAML block below and applies the labels automatically.
+Edit the list to match this issue — add or remove entries as needed.
+Available: `enhancement`, `bug`, `documentation`, `good first issue`, `help wanted`, `question`, `infra`
 
-- `enhancement` — new feature or improvement
-- `bug` — something is broken
-- `documentation` — docs-only change
-- `good first issue` — suitable for first-time contributors
-- `help wanted` — maintainer is looking for a contributor
-- `question` — needs clarification before work can begin
-- `infra` — build, CI, or tooling change
+> Single label → keep one entry. Multiple labels → add more `- label-name` lines.
+
+```yaml
+labels:
+  - enhancement
+```
 
 ## Tests
 
