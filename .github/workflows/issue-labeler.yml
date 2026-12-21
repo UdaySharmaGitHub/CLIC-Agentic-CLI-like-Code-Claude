@@ -55,17 +55,40 @@ jobs:
               return;
             }
 
-            core.info(`Applying labels: ${labels.join(', ')}`);
-
             try {
+              // addLabels auto-creates unknown labels, so only apply names that already exist
+              const existing = await github.paginate(github.rest.issues.listLabelsForRepo, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                per_page: 100,
+              });
+              const byLowerName = new Map(existing.map(l => [l.name.toLowerCase(), l.name]));
+
+              const valid = new Set();
+              const unknown = [];
+              for (const name of labels) {
+                const match = byLowerName.get(name.toLowerCase());
+                if (match) valid.add(match);
+                else unknown.push(name);
+              }
+
+              if (unknown.length > 0) {
+                core.warning(`Ignoring labels that do not exist in this repository: ${unknown.join(', ')}`);
+              }
+              if (valid.size === 0) {
+                core.info('No requested labels exist in this repository — nothing to apply.');
+                return;
+              }
+
+              const toApply = [...valid];
+              core.info(`Applying labels: ${toApply.join(', ')}`);
               await github.rest.issues.addLabels({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: context.issue.number,
-                labels,
+                labels: toApply,
               });
-              core.info(`Applied ${labels.length} label(s) to issue #${context.issue.number}.`);
+              core.info(`Applied ${toApply.length} label(s) to issue #${context.issue.number}.`);
             } catch (err) {
               core.warning(`Could not apply labels: ${err.message}`);
-              core.warning('Make sure all label names exist in this repository before using them.');
             }
